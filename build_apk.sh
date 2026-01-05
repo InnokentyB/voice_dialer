@@ -53,7 +53,7 @@ chmod +x gradlew
 # Check version
 ./gradlew -v
 
-./gradlew assembleDebug --stacktrace
+./gradlew clean assembleDebug --no-daemon --stacktrace
 
 echo "Build Complete!"
 echo "APK Location: android/app/build/outputs/apk/debug/app-debug.apk"
