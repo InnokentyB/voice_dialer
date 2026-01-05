@@ -1,0 +1,29 @@
+# Android
+build/
+.gradle/
+local.properties
+*.apk
+captures/
+
+# Node/Backend
+node_modules/
+dist/
+*.log
+
+# SDKs and Tools
+android-sdk/
+
+# IDE
+.idea/
+*.iml
+.DS_Store
+
+# Sensitive Data
+*.json
+!android/app/google-services.json
+!backend/package.json
+!backend/tsconfig.json
+!push_tokens.json
+
+# Keep logs if they are important, but usually not for git
+*.txt

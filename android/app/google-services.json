@@ -1,0 +1,29 @@
+{
+  "project_info": {
+    "project_number": "612843185076",
+    "project_id": "voicedialer-44f79",
+    "storage_bucket": "voicedialer-44f79.firebasestorage.app"
+  },
+  "client": [
+    {
+      "client_info": {
+        "mobilesdk_app_id": "1:612843185076:android:77a5d9cfea4648b6f9c8e1",
+        "android_client_info": {
+          "package_name": "com.voicedialer"
+        }
+      },
+      "oauth_client": [],
+      "api_key": [
+        {
+          "current_key": "AIzaSyAjViH1tIgmvhQRXxjNPk9PkwcHnmndnOI"
+        }
+      ],
+      "services": {
+        "appinvite_service": {
+          "other_platform_oauth_client": []
+        }
+      }
+    }
+  ],
+  "configuration_version": "1"
+}
