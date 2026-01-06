@@ -38,6 +38,7 @@ fun HomeScreen(
     onCallStart: (String) -> Unit,
     onInvite: () -> Unit,
     onHistoryClick: () -> Unit,
+    onContactsClick: () -> Unit,
     onReconnect: () -> Unit
 ) {
     val context = LocalContext.current
@@ -113,6 +114,14 @@ fun HomeScreen(
             Text("Call History")
         }
 
+        Button(
+            onClick = onContactsClick,
+            modifier = Modifier.fillMaxWidth(),
+            colors = androidx.compose.material3.ButtonDefaults.outlinedButtonColors()
+        ) {
+            Text("Contacts")
+        }
+
         Spacer(modifier = Modifier.height(16.dp))
         androidx.compose.material3.Divider()
         
@@ -132,15 +141,34 @@ fun HomeScreen(
             textStyle = MaterialTheme.typography.bodySmall
         )
         
-        Button(
-            onClick = {
-                userManager.setSignalingUrl(serverUrl)
-                onReconnect()
-            },
+        Row(
             modifier = Modifier.fillMaxWidth(),
-            shape = RoundedCornerShape(8.dp)
+            horizontalArrangement = Arrangement.spacedBy(8.dp)
         ) {
-            Text("Save & Connect")
+            Button(
+                onClick = {
+                    userManager.setSignalingUrl(serverUrl)
+                    android.widget.Toast.makeText(context, "Saved. Reconnecting...", android.widget.Toast.LENGTH_SHORT).show()
+                    onReconnect()
+                },
+                modifier = Modifier.weight(1f),
+                shape = RoundedCornerShape(8.dp)
+            ) {
+                Text("Save & Connect")
+            }
+            
+            androidx.compose.material3.OutlinedButton(
+                onClick = {
+                    // Reset to default
+                    val defaultUrl = "ws://192.168.1.3:8080/ws"
+                    serverUrl = defaultUrl
+                    userManager.setSignalingUrl(defaultUrl)
+                    android.widget.Toast.makeText(context, "Reset to default", android.widget.Toast.LENGTH_SHORT).show()
+                },
+                shape = RoundedCornerShape(8.dp)
+            ) {
+                Text("Reset")
+            }
         }
         
         val fcmToken = userManager.getFcmToken()

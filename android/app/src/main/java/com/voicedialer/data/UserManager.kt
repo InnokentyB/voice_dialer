@@ -34,7 +34,7 @@ class UserManager(context: Context) {
     }
 
     fun getSignalingUrl(): String {
-        return prefs.getString("signaling_url", "ws://192.168.1.16:8080/ws")!!
+        return prefs.getString("signaling_url", "ws://192.168.1.3:8080/ws")!!
     }
 
     fun setSignalingUrl(url: String) {

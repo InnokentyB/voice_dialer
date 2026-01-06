@@ -4,6 +4,7 @@ import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.ArrowBack
 import androidx.compose.material.icons.filled.CallReceived
 import androidx.compose.material.icons.filled.CallMade
@@ -27,9 +28,12 @@ import java.util.*
 fun CallHistoryScreen(
     database: AppDatabase,
     onBackClick: () -> Unit,
-    onCallClick: (String) -> Unit
+    onCallClick: (String) -> Unit,
+    onSaveContactClick: (String) -> Unit
 ) {
     val callHistory by database.callHistoryDao().getAllCalls().collectAsState(initial = emptyList())
+    val contacts by database.contactDao().getAllContacts().collectAsState(initial = emptyList())
+    val contactsMap = remember(contacts) { contacts.associate { it.userId to it.displayName } }
 
     Scaffold(
         topBar = {
@@ -57,7 +61,7 @@ fun CallHistoryScreen(
                 verticalArrangement = Arrangement.spacedBy(8.dp)
             ) {
                 items(callHistory) { record ->
-                    CallHistoryItem(record, onCallClick)
+                    CallHistoryItem(record, onCallClick, onSaveContactClick, contactsMap)
                     Divider(modifier = Modifier.padding(vertical = 4.dp))
                 }
             }
@@ -66,9 +70,19 @@ fun CallHistoryScreen(
 }
 
 @Composable
-fun CallHistoryItem(record: CallRecord, onCallClick: (String) -> Unit) {
+fun CallHistoryItem(
+    record: CallRecord, 
+    onCallClick: (String) -> Unit, 
+    onSaveContactClick: (String) -> Unit,
+    contactsMap: Map<String, String>
+) {
     val sdf = remember { SimpleDateFormat("MMM dd, HH:mm", Locale.getDefault()) }
     val dateString = sdf.format(Date(record.timestamp))
+    
+    // Resolve name: Local Contact > Saved Record Name > Remote ID
+    val savedName = contactsMap[record.remoteUserId]
+    val displayName = savedName ?: record.displayName ?: record.remoteUserId
+    val isUnknown = savedName == null
 
     Row(
         modifier = Modifier.fillMaxWidth().padding(8.dp),
@@ -91,7 +105,7 @@ fun CallHistoryItem(record: CallRecord, onCallClick: (String) -> Unit) {
 
         Column(modifier = Modifier.weight(1f)) {
             Text(
-                text = record.displayName ?: record.remoteUserId,
+                text = displayName,
                 style = MaterialTheme.typography.bodyLarge
             )
             Text(
@@ -99,6 +113,12 @@ fun CallHistoryItem(record: CallRecord, onCallClick: (String) -> Unit) {
                 style = MaterialTheme.typography.bodySmall,
                 color = Color.Gray
             )
+        }
+
+        if (isUnknown) {
+            IconButton(onClick = { onSaveContactClick(record.remoteUserId) }) {
+                Icon(Icons.Default.Add, contentDescription = "Save Contact", tint = MaterialTheme.colorScheme.primary)
+            }
         }
 
         IconButton(onClick = { onCallClick(record.remoteUserId) }) {

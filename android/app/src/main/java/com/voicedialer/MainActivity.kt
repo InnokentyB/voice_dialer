@@ -161,9 +161,18 @@ class MainActivity : ComponentActivity() {
         val connectivityManager = getSystemService(Context.CONNECTIVITY_SERVICE) as ConnectivityManager
         
         networkCallback = object : ConnectivityManager.NetworkCallback() {
+            private var isFirstCallback = true
+            
             override fun onAvailable(network: Network) {
-                Log.d("MainActivity", "Network available, triggering reconnect")
-                signalingClient.forceReconnect()
+                Log.d("MainActivity", "Network available (first=$isFirstCallback)")
+                if (isFirstCallback) {
+                    isFirstCallback = false
+                    // Optionally just ensure connected, don't force kill
+                    signalingClient.connect() 
+                } else {
+                    Log.d("MainActivity", "Network change detected, triggering reconnect")
+                    signalingClient.forceReconnect()
+                }
             }
             
             override fun onLost(network: Network) {
@@ -226,6 +235,14 @@ fun VoiceDialerApp(
                 Log.d("MainActivity", "Immediate accept requested from notification")
                 val from = intentData.from!!
                 val callId = intentData.callId!!
+                
+                // Stop ringing service
+                val stopIntent = Intent(context, com.voicedialer.service.CallService::class.java).apply {
+                    action = com.voicedialer.service.CallService.ACTION_ACCEPT_CALL
+                    putExtra(com.voicedialer.service.CallService.EXTRA_CALL_ID, callId)
+                }
+                context.startService(stopIntent)
+                
                 webRtcClient.acceptCall(callId, from)
                 navController.navigate("call/$from")
                 incomingCallData = null
@@ -408,6 +425,9 @@ fun VoiceDialerApp(
                 onHistoryClick = {
                     navController.navigate("history")
                 },
+                onContactsClick = {
+                    navController.navigate("contacts")
+                },
                 onReconnect = {
                     signalingClient.forceReconnect()
                 }
@@ -442,6 +462,34 @@ fun VoiceDialerApp(
                     
                     webRtcClient.startCall(remoteId)
                     navController.navigate("call/$remoteId")
+                },
+                onSaveContactClick = { remoteId ->
+                    navController.navigate("contacts?userId=$remoteId")
+                }
+            )
+        }
+        
+        composable(
+            "contacts?userId={userId}",
+            arguments = listOf(androidx.navigation.navArgument("userId") { 
+                nullable = true 
+                defaultValue = null
+                type = androidx.navigation.NavType.StringType
+            })
+        ) { backStackEntry ->
+            val initialUserId = backStackEntry.arguments?.getString("userId")
+            com.voicedialer.ui.screens.ContactsScreen(
+                database = database,
+                initialUserId = initialUserId,
+                onBackClick = { navController.popBackStack() },
+                onContactClick = { targetId ->
+                    navController.popBackStack()
+                    if (initialUserId != null) {
+                         // If we came here to save, maybe just go back to history?
+                         // Or if we selected someone, maybe we wanted to call them?
+                         // Let's stick to returning the result just in case.
+                    }
+                    navController.previousBackStackEntry?.savedStateHandle?.set("contact_id_result", targetId)
                 }
             )
         }

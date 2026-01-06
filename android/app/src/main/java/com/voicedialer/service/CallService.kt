@@ -14,17 +14,21 @@ import android.util.Log
 import androidx.core.app.NotificationCompat
 import com.voicedialer.MainActivity
 import com.voicedialer.R
+import kotlinx.coroutines.launch
 
 class CallService : Service() {
 
     private var mediaPlayer: android.media.MediaPlayer? = null
+    private lateinit var database: com.voicedialer.data.AppDatabase
     private lateinit var userManager: com.voicedialer.data.UserManager
     private lateinit var signalingClient: com.voicedialer.data.SignalingClient
+    private val scope = kotlinx.coroutines.CoroutineScope(kotlinx.coroutines.Dispatchers.Main)
 
     override fun onCreate() {
         super.onCreate()
         userManager = com.voicedialer.data.UserManager(this)
         signalingClient = com.voicedialer.data.SignalingClient(userManager)
+        database = com.voicedialer.data.AppDatabase.getDatabase(this)
     }
 
     override fun onBind(intent: Intent?): IBinder? = null
@@ -38,8 +42,15 @@ class CallService : Service() {
                 val callId = intent.getStringExtra(EXTRA_CALL_ID)
                 val fromName = intent.getStringExtra(EXTRA_FROM_NAME)
                 val fromId = intent.getStringExtra(EXTRA_FROM_ID)
-                startForegroundCompat(callId, fromName, fromId)
-                startRinging()
+                
+                // Lookup contact name
+                scope.launch {
+                    val contact = if (fromId != null) database.contactDao().getContact(fromId) else null
+                    val displayName = contact?.displayName ?: fromName
+                    
+                    startForegroundCompat(callId, displayName, fromId)
+                    startRinging()
+                }
             }
             ACTION_START_CALL -> {
                 startForegroundCompat(null, "Outgoing call...", null)
@@ -50,22 +61,7 @@ class CallService : Service() {
                 val fromName = intent.getStringExtra(EXTRA_FROM_NAME)
                 
                 stopRinging()
-                
-                // Launch MainActivity to handle the call
-                val mainIntent = Intent(this, MainActivity::class.java).apply {
-                    flags = Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP
-                    action = ACTION_ACCEPT_CALL
-                    putExtra(EXTRA_CALL_ID, callId)
-                    putExtra(EXTRA_FROM_ID, fromId)
-                    putExtra(EXTRA_FROM_NAME, fromName)
-                    putExtra("EXTRA_TYPE", "INCOMING_CALL") // For MainActivity compatibility
-                }
-                startActivity(mainIntent)
-                
-                // Keep service running but maybe update notification? 
-                // For now, let's keep it simple and stop it once activity takes over, 
-                // though usually we want the service to manage the WebRTC connection.
-                // stopSelf() 
+                // Activity launch is now handled by PendingIntent directly or activity is already open
             }
             ACTION_DECLINE_CALL -> {
                 val callId = intent.getStringExtra(EXTRA_CALL_ID)
@@ -125,13 +121,16 @@ class CallService : Service() {
         )
 
         // Accept Intent
-        val acceptIntent = Intent(this, CallService::class.java).apply {
+        // Accept Intent (Direct Activity Launch)
+        val acceptIntent = Intent(this, MainActivity::class.java).apply {
             action = ACTION_ACCEPT_CALL
+            flags = Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP or Intent.FLAG_ACTIVITY_SINGLE_TOP
             putExtra(EXTRA_CALL_ID, callId)
             putExtra(EXTRA_FROM_ID, fromId)
             putExtra(EXTRA_FROM_NAME, fromName)
+            putExtra("EXTRA_TYPE", "INCOMING_CALL")
         }
-        val acceptPendingIntent = PendingIntent.getService(
+        val acceptPendingIntent = PendingIntent.getActivity(
             this, 1, acceptIntent, PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
         )
 
