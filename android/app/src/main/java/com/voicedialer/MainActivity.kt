@@ -106,20 +106,36 @@ class MainActivity : ComponentActivity() {
     }
 
     private fun handleIntent(intent: Intent?) {
-        if (intent?.getStringExtra("EXTRA_TYPE") == "INCOMING_CALL") {
-            val callId = intent.getStringExtra("EXTRA_CALL_ID")
-            val fromName = intent.getStringExtra("EXTRA_FROM_NAME")
-            val fromId = intent.getStringExtra("EXTRA_FROM_ID")
-            Log.d("MainActivity", "Handling call intent: $callId from $fromName ($fromId)")
-            android.widget.Toast.makeText(this, "Push Intent Received: $fromId", android.widget.Toast.LENGTH_SHORT).show()
-            pendingIntentData = com.voicedialer.data.SignalingMessage(
-                type = "INCOMING_CALL",
-                callId = callId,
-                from = fromId,
-                displayName = fromName
-            )
-        } else if (intent?.getStringExtra("EXTRA_TYPE") != null) {
-            Log.d("MainActivity", "Received other intent type: ${intent.getStringExtra("EXTRA_TYPE")}")
+        val action = intent?.action
+        val type = intent?.getStringExtra("EXTRA_TYPE")
+        
+        if (type == "INCOMING_CALL" || action == com.voicedialer.service.CallService.ACTION_ACCEPT_CALL) {
+            val callId = intent?.getStringExtra(com.voicedialer.service.CallService.EXTRA_CALL_ID)
+            val fromName = intent?.getStringExtra(com.voicedialer.service.CallService.EXTRA_FROM_NAME)
+            val fromId = intent?.getStringExtra(com.voicedialer.service.CallService.EXTRA_FROM_ID)
+            
+            Log.d("MainActivity", "Handling call intent: action=$action, $callId from $fromName ($fromId)")
+            
+            if (action == com.voicedialer.service.CallService.ACTION_ACCEPT_CALL) {
+                // Directly trigger acceptance logic if coming from "Accept" button
+                pendingIntentData = com.voicedialer.data.SignalingMessage(
+                    type = "ACCEPT_AND_NAVIGATE", // Special type to trigger immediate accept
+                    callId = callId,
+                    from = fromId,
+                    displayName = fromName
+                )
+            } else {
+                pendingIntentData = com.voicedialer.data.SignalingMessage(
+                    type = "INCOMING_CALL",
+                    callId = callId,
+                    from = fromId,
+                    displayName = fromName
+                )
+            }
+            
+            android.widget.Toast.makeText(this, "Call Intent Received", android.widget.Toast.LENGTH_SHORT).show()
+        } else if (type != null) {
+            Log.d("MainActivity", "Received other intent type: $type")
         }
     }
 
@@ -205,7 +221,18 @@ fun VoiceDialerApp(
             currentRemoteDisplayName = intentData.displayName
             currentCallDirection = "INCOMING"
             callStartTime = System.currentTimeMillis()
-            incomingCallData = intentData
+            
+            if (intentData.type == "ACCEPT_AND_NAVIGATE") {
+                Log.d("MainActivity", "Immediate accept requested from notification")
+                val from = intentData.from!!
+                val callId = intentData.callId!!
+                webRtcClient.acceptCall(callId, from)
+                navController.navigate("call/$from")
+                incomingCallData = null
+            } else {
+                incomingCallData = intentData
+            }
+            
             android.widget.Toast.makeText(context, "UI Reacting to Intent Data", android.widget.Toast.LENGTH_SHORT).show()
             onIntentProcessed()
         }
@@ -326,10 +353,20 @@ fun VoiceDialerApp(
                     val callId = data.callId!!
                     incomingCallData = null
                     
+                    // Stop service if it's running
+                    val stopIntent = Intent(context, com.voicedialer.service.CallService::class.java).apply {
+                        action = com.voicedialer.service.CallService.ACTION_ACCEPT_CALL
+                        putExtra(com.voicedialer.service.CallService.EXTRA_CALL_ID, callId)
+                        putExtra(com.voicedialer.service.CallService.EXTRA_FROM_ID, from)
+                    }
+                    context.startService(stopIntent)
+                    
                     callStartTime = System.currentTimeMillis()
                     
                     webRtcClient.acceptCall(callId, from)
                     navController.navigate("call/$from")
+                    // Note: In a real app, we'd probably Bind to the service and let it handle WebRTC,
+                    // but for now we follow the existing pattern where WebRtcClient lives in Activity.
                 }) {
                     Text("Answer")
                 }
@@ -337,11 +374,12 @@ fun VoiceDialerApp(
             dismissButton = {
                 Button(
                     onClick = {
-                        signalingClient.send(com.voicedialer.data.SignalingMessage(
-                            type = "CALL_DECLINE",
-                            callId = data.callId,
-                            to = data.from
-                        ))
+                        val stopIntent = Intent(context, com.voicedialer.service.CallService::class.java).apply {
+                            action = com.voicedialer.service.CallService.ACTION_DECLINE_CALL
+                            putExtra(com.voicedialer.service.CallService.EXTRA_CALL_ID, data.callId)
+                            putExtra(com.voicedialer.service.CallService.EXTRA_FROM_ID, data.from)
+                        }
+                        context.startService(stopIntent)
                         incomingCallData = null
                     },
                     colors = ButtonDefaults.buttonColors(containerColor = androidx.compose.ui.graphics.Color.Red)

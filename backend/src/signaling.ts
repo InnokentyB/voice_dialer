@@ -172,7 +172,7 @@ async function handleOfflineTarget(data: SignalingMessage) {
         }
 
         // Let the caller know we are trying to wake them up
-        if (data.from && sessions.has(data.from)) {
+        if (data.from && sessions.has(data.from) && !sessions.has(data.to!)) {
             send(sessions.get(data.from)!.ws, {
                 type: 'CALL_PROCEEDING',
                 callId: data.callId
@@ -194,17 +194,17 @@ function handleCallRequest(ws: WebSocket, data: SignalingMessage, fromUserId: st
     const targetSession = sessions.get(data.to);
     if (targetSession) {
         console.log(`[CALL_REQUEST] Target ${data.to} is ONLINE, sending INCOMING_CALL via WebSocket`);
-        // Send directly
+        // Send directly for immediate UI response if foreground
         send(targetSession.ws, {
             type: 'INCOMING_CALL',
             callId: data.callId,
             from: fromUserId,
             displayName: sessions.get(fromUserId)?.displayName || "Unknown"
         });
-        console.log(`[CALL_REQUEST] INCOMING_CALL sent to ${data.to}`);
-    } else {
-        console.log(`[CALL_REQUEST] Target ${data.to} is OFFLINE, delegating to push handler`);
-        // Offline flow
-        handleOfflineTarget(data);
     }
+
+    // ALWAYS attempt a push if a token is available. 
+    // This wakes up the app's CallService if it's in the background.
+    console.log(`[CALL_REQUEST] Attempting background wake-up for ${data.to}`);
+    handleOfflineTarget(data);
 }

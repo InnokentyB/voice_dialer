@@ -17,6 +17,16 @@ import com.voicedialer.R
 
 class CallService : Service() {
 
+    private var mediaPlayer: android.media.MediaPlayer? = null
+    private lateinit var userManager: com.voicedialer.data.UserManager
+    private lateinit var signalingClient: com.voicedialer.data.SignalingClient
+
+    override fun onCreate() {
+        super.onCreate()
+        userManager = com.voicedialer.data.UserManager(this)
+        signalingClient = com.voicedialer.data.SignalingClient(userManager)
+    }
+
     override fun onBind(intent: Intent?): IBinder? = null
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
@@ -29,21 +39,51 @@ class CallService : Service() {
                 val fromName = intent.getStringExtra(EXTRA_FROM_NAME)
                 val fromId = intent.getStringExtra(EXTRA_FROM_ID)
                 startForegroundCompat(callId, fromName, fromId)
-                // TODO: Play ringtone
+                startRinging()
             }
             ACTION_START_CALL -> {
                 startForegroundCompat(null, "Outgoing call...", null)
             }
             ACTION_ACCEPT_CALL -> {
                 val callId = intent.getStringExtra(EXTRA_CALL_ID)
-                // TODO: Tell WebRTC/Signaling to accept
+                val fromId = intent.getStringExtra(EXTRA_FROM_ID)
+                val fromName = intent.getStringExtra(EXTRA_FROM_NAME)
+                
                 stopRinging()
-                // Update notification to "In Call"
+                
+                // Launch MainActivity to handle the call
+                val mainIntent = Intent(this, MainActivity::class.java).apply {
+                    flags = Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP
+                    action = ACTION_ACCEPT_CALL
+                    putExtra(EXTRA_CALL_ID, callId)
+                    putExtra(EXTRA_FROM_ID, fromId)
+                    putExtra(EXTRA_FROM_NAME, fromName)
+                    putExtra("EXTRA_TYPE", "INCOMING_CALL") // For MainActivity compatibility
+                }
+                startActivity(mainIntent)
+                
+                // Keep service running but maybe update notification? 
+                // For now, let's keep it simple and stop it once activity takes over, 
+                // though usually we want the service to manage the WebRTC connection.
+                // stopSelf() 
             }
             ACTION_DECLINE_CALL -> {
+                val callId = intent.getStringExtra(EXTRA_CALL_ID)
+                val fromId = intent.getStringExtra(EXTRA_FROM_ID)
+                
+                stopRinging()
+                
+                // Send decline signal
+                signalingClient.send(com.voicedialer.data.SignalingMessage(
+                    type = "CALL_DECLINE",
+                    callId = callId,
+                    to = fromId
+                ))
+                
                 stopSelf()
             }
             ACTION_END_CALL -> {
+                stopRinging()
                 stopSelf()
             }
         }
@@ -64,7 +104,6 @@ class CallService : Service() {
             }
         } catch (e: Exception) {
              if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S && e is ForegroundServiceStartNotAllowedException) {
-                // Handle Android 12+ background start restrictions (often need to start from high priority FCM)
                 Log.e("CallService", "Foreground service start not allowed", e)
              }
         }
@@ -85,14 +124,40 @@ class CallService : Service() {
             PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
         )
 
+        // Accept Intent
+        val acceptIntent = Intent(this, CallService::class.java).apply {
+            action = ACTION_ACCEPT_CALL
+            putExtra(EXTRA_CALL_ID, callId)
+            putExtra(EXTRA_FROM_ID, fromId)
+            putExtra(EXTRA_FROM_NAME, fromName)
+        }
+        val acceptPendingIntent = PendingIntent.getService(
+            this, 1, acceptIntent, PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
+        )
+
+        // Decline Intent
+        val declineIntent = Intent(this, CallService::class.java).apply {
+            action = ACTION_DECLINE_CALL
+            putExtra(EXTRA_CALL_ID, callId)
+            putExtra(EXTRA_FROM_ID, fromId)
+        }
+        val declinePendingIntent = PendingIntent.getService(
+            this, 2, declineIntent, PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
+        )
+
         return NotificationCompat.Builder(this, CHANNEL_ID)
-            .setContentTitle("Voice Dialer")
-            .setContentText(fromName ?: "Unknown Caller")
-            .setSmallIcon(R.mipmap.ic_launcher) // Accessing R class might be issue if not compiled yet, assume standard
+            .setContentTitle("Incoming Call")
+            .setContentText(fromName ?: "Someone is calling")
+            .setSmallIcon(R.mipmap.ic_launcher)
             .setContentIntent(pendingIntent)
+            .setFullScreenIntent(pendingIntent, true)
             .setPriority(NotificationCompat.PRIORITY_HIGH)
             .setCategory(NotificationCompat.CATEGORY_CALL)
+            .setVisibility(NotificationCompat.VISIBILITY_PUBLIC)
             .setOngoing(true)
+            .setAutoCancel(false)
+            .addAction(R.mipmap.ic_launcher, "Accept", acceptPendingIntent)
+            .addAction(R.mipmap.ic_launcher, "Decline", declinePendingIntent)
             .build()
     }
     
@@ -107,9 +172,28 @@ class CallService : Service() {
             manager.createNotificationChannel(channel)
         }
     }
+
+    private fun startRinging() {
+        try {
+            val ringtoneUri = android.media.RingtoneManager.getDefaultUri(android.media.RingtoneManager.TYPE_RINGTONE)
+            mediaPlayer = android.media.MediaPlayer.create(this, ringtoneUri).apply {
+                isLooping = true
+                start()
+            }
+        } catch (e: Exception) {
+            Log.e("CallService", "Failed to start ringtone", e)
+        }
+    }
     
     private fun stopRinging() {
-        // Stop media player
+        mediaPlayer?.stop()
+        mediaPlayer?.release()
+        mediaPlayer = null
+    }
+
+    override fun onDestroy() {
+        stopRinging()
+        super.onDestroy()
     }
 
     companion object {

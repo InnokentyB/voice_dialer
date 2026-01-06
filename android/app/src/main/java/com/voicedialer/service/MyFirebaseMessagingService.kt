@@ -24,6 +24,9 @@ class MyFirebaseMessagingService : FirebaseMessagingService() {
             Log.d("FCM", "Message type: $type")
             
             if (type == "incoming_call") {
+                android.os.Handler(android.os.Looper.getMainLooper()).post {
+                    android.widget.Toast.makeText(this, "FCM: Incoming Call Wake-up!", android.widget.Toast.LENGTH_LONG).show()
+                }
                 val callId = data["call_id"]
                 val fromName = data["from_display_name"]
                 val fromId = data["from_id"]

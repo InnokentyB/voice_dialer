@@ -170,7 +170,7 @@ fun HomeScreen(
 
         Spacer(modifier = Modifier.weight(1f))
         Text(
-            text = "v1.0.8-debug (Phase 8)",
+            text = "v1.0.9-debug (Phase 9)",
             style = MaterialTheme.typography.labelSmall,
             color = Color.Gray,
             modifier = Modifier.align(Alignment.CenterHorizontally).padding(bottom = 8.dp)
