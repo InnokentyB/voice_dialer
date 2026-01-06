@@ -43,10 +43,17 @@ class CallService : Service() {
                 val fromName = intent.getStringExtra(EXTRA_FROM_NAME)
                 val fromId = intent.getStringExtra(EXTRA_FROM_ID)
                 
+                if (callId != null && fromId != null) {
+                    com.voicedialer.data.CallStateManager.onIncomingCall(callId, fromId, fromName)
+                }
+
                 // Lookup contact name
                 scope.launch {
                     val contact = if (fromId != null) database.contactDao().getContact(fromId) else null
                     val displayName = contact?.displayName ?: fromName
+                    
+                    // Update manager with resolved name if feasible? 
+                    // Actually, Manager stores raw info for now. 
                     
                     startForegroundCompat(callId, displayName, fromId)
                     startRinging()
@@ -54,6 +61,7 @@ class CallService : Service() {
             }
             ACTION_START_CALL -> {
                 startForegroundCompat(null, "Outgoing call...", null)
+                // Manager outgoing state?
             }
             ACTION_ACCEPT_CALL -> {
                 val callId = intent.getStringExtra(EXTRA_CALL_ID)
@@ -61,6 +69,7 @@ class CallService : Service() {
                 val fromName = intent.getStringExtra(EXTRA_FROM_NAME)
                 
                 stopRinging()
+                com.voicedialer.data.CallStateManager.onCallAccepted()
                 // Activity launch is now handled by PendingIntent directly or activity is already open
             }
             ACTION_DECLINE_CALL -> {
@@ -68,6 +77,7 @@ class CallService : Service() {
                 val fromId = intent.getStringExtra(EXTRA_FROM_ID)
                 
                 stopRinging()
+                com.voicedialer.data.CallStateManager.onCallEnded()
                 
                 // Send decline signal
                 signalingClient.send(com.voicedialer.data.SignalingMessage(
@@ -80,6 +90,7 @@ class CallService : Service() {
             }
             ACTION_END_CALL -> {
                 stopRinging()
+                com.voicedialer.data.CallStateManager.onCallEnded()
                 stopSelf()
             }
         }

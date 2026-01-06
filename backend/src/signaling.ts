@@ -147,29 +147,19 @@ async function handleOfflineTarget(data: SignalingMessage) {
     const token = pushTokens.get(data.to!);
     console.log(`[PUSH] Checking token for ${data.to}: ${token ? 'FOUND' : 'NOT FOUND'}`);
 
-    if (data.type === 'CALL_REQUEST' && token) {
-        console.log(`[PUSH] Sending high-priority FCM to ${data.to}...`);
+    if (!token) {
+        console.warn(`[PUSH] Cannot contact ${data.to}: No token registered.`);
+        return;
+    }
 
-        const message: admin.messaging.Message = {
-            token: token,
-            data: {
-                type: 'incoming_call',
-                call_id: data.callId || '',
-                from_id: data.from || '',
-                from_display_name: sessions.get(data.from || '')?.displayName || 'Unknown'
-            },
-            android: {
-                priority: 'high',
-                ttl: 60 * 1000 // 1 minute
-            }
-        };
-
-        try {
-            const response = await admin.messaging().send(message);
-            console.log('[PUSH] Successfully delivered to FCM:', response);
-        } catch (error) {
-            console.error('[PUSH] Failed to deliver to FCM:', error);
-        }
+    if (data.type === 'CALL_REQUEST') {
+        console.log(`[PUSH] Sending INCOMING_CALL FCM to ${data.to}...`);
+        await sendFcm(token, {
+            type: 'incoming_call',
+            call_id: data.callId || '',
+            from_id: data.from || '',
+            from_display_name: sessions.get(data.from || '')?.displayName || 'Unknown'
+        });
 
         // Let the caller know we are trying to wake them up
         if (data.from && sessions.has(data.from) && !sessions.has(data.to!)) {
@@ -178,8 +168,29 @@ async function handleOfflineTarget(data: SignalingMessage) {
                 callId: data.callId
             });
         }
-    } else if (data.type === 'CALL_REQUEST' && !token) {
-        console.warn(`[PUSH] Cannot wake up ${data.to}: No token registered.`);
+    } else if (data.type === 'CALL_END' || data.type === 'CALL_DECLINE') {
+        console.log(`[PUSH] Sending CALL_END FCM to ${data.to}...`);
+        await sendFcm(token, {
+            type: 'call_end',
+            call_id: data.callId || ''
+        });
+    }
+}
+
+async function sendFcm(token: string, data: any) {
+    const message: admin.messaging.Message = {
+        token: token,
+        data: data,
+        android: {
+            priority: 'high',
+            ttl: 60 * 1000 // 1 minute
+        }
+    };
+    try {
+        const response = await admin.messaging().send(message);
+        console.log('[PUSH] Successfully delivered to FCM:', response);
+    } catch (error) {
+        console.error('[PUSH] Failed to deliver to FCM:', error);
     }
 }
 

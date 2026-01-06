@@ -246,12 +246,44 @@ fun VoiceDialerApp(
                 webRtcClient.acceptCall(callId, from)
                 navController.navigate("call/$from")
                 incomingCallData = null
+                
+                // Update Manager
+                com.voicedialer.data.CallStateManager.onCallAccepted()
             } else {
                 incomingCallData = intentData
             }
             
             android.widget.Toast.makeText(context, "UI Reacting to Intent Data", android.widget.Toast.LENGTH_SHORT).show()
             onIntentProcessed()
+        }
+    }
+
+    // Observe Global Call State (e.g. if app opened from icon while ringing)
+    val globalCallState by com.voicedialer.data.CallStateManager.callState.collectAsState()
+    val globalIncomingInfo by com.voicedialer.data.CallStateManager.incomingCallInfo.collectAsState()
+
+    LaunchedEffect(globalCallState, globalIncomingInfo) {
+        if (globalCallState == com.voicedialer.data.CallStateManager.CallState.INCOMING && globalIncomingInfo != null) {
+            val info = globalIncomingInfo!!
+            Log.d("MainActivity", "Global state INCOMING: ${info.fromId}")
+            
+            // Only update if not already showing
+            if (incomingCallData == null && navController.currentBackStackEntry?.destination?.route?.startsWith("call/") != true) {
+                incomingCallData = com.voicedialer.data.SignalingMessage(
+                    type = "INCOMING_CALL",
+                    callId = info.callId,
+                    from = info.fromId,
+                    displayName = info.fromName
+                )
+                currentRemoteUserId = info.fromId
+                currentRemoteDisplayName = info.fromName
+                currentCallDirection = "INCOMING"
+            }
+        } else if (globalCallState == com.voicedialer.data.CallStateManager.CallState.IDLE) {
+             if (incomingCallData != null) {
+                 Log.d("MainActivity", "Global state IDLE, dismissing dialog")
+                 incomingCallData = null
+             }
         }
     }
     

@@ -39,15 +39,18 @@ class MyFirebaseMessagingService : FirebaseMessagingService() {
                     putExtra(CallService.EXTRA_FROM_ID, fromId)
                 }
                 
-                // Starting foreground service from background logic
-                // Needs checking if app is in background, high priority FCM should allow this
                 try {
                     Log.d("FCM", "Starting CallService as foreground service")
                     startForegroundService(intent)
-                    Log.d("FCM", "CallService started successfully")
                 } catch (e: Exception) {
                     Log.e("FCM", "Failed to start call service", e)
                 }
+            } else if (type == "call_end") {
+                Log.d("FCM", "Received call_end signal. Stopping CallService.")
+                val intent = Intent(this, CallService::class.java).apply {
+                    action = CallService.ACTION_END_CALL
+                }
+                startService(intent) // stopSelf inside service will handle it
             }
         }
     }
