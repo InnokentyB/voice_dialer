@@ -202,6 +202,10 @@ function handleCallRequest(ws: WebSocket, data: SignalingMessage, fromUserId: st
         return;
     }
 
+    // IMPORTANT: Inject the server-verified fromUserId into the message
+    // so that the receiver knows who is calling (especially for Push).
+    data.from = fromUserId;
+
     const targetSession = sessions.get(data.to);
     if (targetSession) {
         console.log(`[CALL_REQUEST] Target ${data.to} is ONLINE, sending INCOMING_CALL via WebSocket`);

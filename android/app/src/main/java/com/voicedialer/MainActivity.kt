@@ -243,12 +243,20 @@ fun VoiceDialerApp(
                 }
                 context.startService(stopIntent)
                 
-                webRtcClient.acceptCall(callId, from)
-                navController.navigate("call/$from")
-                incomingCallData = null
+                context.startService(stopIntent)
                 
-                // Update Manager
-                com.voicedialer.data.CallStateManager.onCallAccepted()
+                try {
+                    webRtcClient.acceptCall(callId, from)
+                    navController.navigate("call/$from")
+                    
+                    // Update Manager
+                    com.voicedialer.data.CallStateManager.onCallAccepted()
+                } catch (e: Exception) {
+                    Log.e("MainActivity", "Failed to accept call", e)
+                    android.widget.Toast.makeText(context, "Failed to accept call", android.widget.Toast.LENGTH_SHORT).show()
+                }
+                
+                incomingCallData = null
             } else {
                 incomingCallData = intentData
             }
